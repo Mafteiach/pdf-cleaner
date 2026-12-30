@@ -93,7 +93,8 @@ async function findScan(page) {
   const large = pictures.filter(({ area }) => area > width * height * 0.01).sort((a, b) => b.area - a.area);
   let density = 200 / 72, blackAndWhite = large.length > 0;
   for (const [i, { area, args: [picture, w, h], isMask }] of large.entries()) {
-    const { width: across, height: down, kind } = typeof picture === 'string' ? await getPicture(page, picture) : picture;
+    // a solid color has no picture
+    const { width: across, height: down, kind } = (typeof picture === 'string' ? await getPicture(page, picture) : picture) || {};
     if (!isMask && kind !== ImageKind.GRAYSCALE_1BPP) blackAndWhite = false;
     if (i === 0 && area) density = Math.sqrt((across || w) * (down || h) / area);
   }

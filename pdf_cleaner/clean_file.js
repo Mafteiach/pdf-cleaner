@@ -7,7 +7,7 @@ const { PDFDocument, PDFName } = require('pdf-lib');
 
 const PAGES_AT_ONCE = 8;
 const PAGES_PER_PROCESS = 12; // then a new one starts, with an empty memory
-const PATIENCE = 5 * 60 * 1000; // ms, for a few pages
+const PATIENCE = 15 * 60 * 1000; // ms, for a few pages. Huge photos take long
 
 // Runs pages.js, and starts it again when it crashed, got stuck or did enough
 class Helper {
