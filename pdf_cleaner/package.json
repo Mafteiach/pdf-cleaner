@@ -1,0 +1,12 @@
+{
+  "name": "pdf-cleaner",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "aws4fetch": "1.0.20",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38"
+  },
+  "overrides": { "@napi-rs/canvas": "$@napi-rs/canvas" }
+}
