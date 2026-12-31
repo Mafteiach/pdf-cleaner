@@ -52,13 +52,14 @@ class Storage {
     });
   }
 
+  // { body, headers }
   async send(name, options = {}) {
     const url = `${this.address}/${process.env.R2_BUCKET}/${name}`;
     for (let time = 1; ; time++) {
       try {
         const response = await this.client.fetch(url, options);
         const body = Buffer.from(await response.arrayBuffer());
-        if (response.ok) return body;
+        if (response.ok) return { body, headers: response.headers };
         throw Object.assign(new Error(`storage ${response.status} ${body.toString().match(/<Code>(\w+)/)?.[1] || ''}`), { final: true });
       } catch (error) { // no connection
         if (error.final || time === 5) throw Object.assign(error, { storage: true });
@@ -70,15 +71,15 @@ class Storage {
   async list(prefix) {
     const names = [];
     for (let more = ''; more !== undefined;) {
-      const page = (await this.send(`?list-type=2&prefix=${encodeURIComponent(prefix)}${more && `&continuation-token=${encodeURIComponent(more)}`}`)).toString();
+      const page = (await this.send(`?list-type=2&prefix=${encodeURIComponent(prefix)}${more && `&continuation-token=${encodeURIComponent(more)}`}`)).body.toString();
       names.push(...[...page.matchAll(/<Key>([^<]+)<\/Key>/g)].map(([, name]) => name.slice(prefix.length)));
       more = page.match(/<NextContinuationToken>([^<]+)</)?.[1];
     }
     return names;
   }
 
-  save(name, body, type) {
-    return this.send(name, { method: 'PUT', body, headers: { 'content-type': type, 'cache-control': 'public, max-age=86400' } });
+  save(name, body, headers = { 'content-type': 'text/plain' }) {
+    return this.send(name, { method: 'PUT', body, headers: { 'cache-control': 'public, max-age=86400', ...headers } });
   }
 }
 
@@ -104,12 +105,13 @@ async function run() {
     const helper = new Helper();
     for (let id; Date.now() < end && (id = left.shift());) {
       const file = path.join(folder, `${id}.pdf`);
-      const original = await storage.send(`pdf/${id}.pdf`);
+      const { body: original, headers } = await storage.send(`pdf/${id}.pdf`);
+      const name = headers.get('content-disposition'); // what it's called when it's downloaded, the same for the clean copy
       fs.writeFileSync(file, original);
       try {
         const { scans, pdf } = await cleanFile(file, helper);
-        if (pdf) await storage.save(`${FOLDER}${id}.pdf`, pdf, 'application/pdf');
-        else await storage.save(`${FOLDER}${id}.none`, '', 'text/plain');
+        if (pdf) await storage.save(`${FOLDER}${id}.pdf`, pdf, { 'content-type': 'application/pdf', ...(name && { 'content-disposition': name }) });
+        else await storage.save(`${FOLDER}${id}.none`, '');
         if (process.env.RETRY) await storage.send(`${FOLDER}${id}.failed`, { method: 'DELETE' });
         count[pdf ? 'cleaned' : 'none']++;
         count.pages += scans;
@@ -117,7 +119,7 @@ async function run() {
       } catch (error) {
         if (error.storage) throw error; // it's not about this file, so stop
         failed.push(process.env.QUIET ? error.message : `${id}  ${error.message}`);
-        await storage.save(`${FOLDER}${id}.failed`, error.message, 'text/plain');
+        await storage.save(`${FOLDER}${id}.failed`, error.message);
       }
       fs.rmSync(file);
       if (++finished % 50 === 0 && finished < total) {
